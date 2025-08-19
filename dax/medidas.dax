@@ -1,0 +1,97 @@
+// ============================================================
+// Medidas DAX do relatório de vendas
+// Organização sugerida no modelo: pasta "Medidas" com subpastas
+// 01 Receita / 02 Tempo / 03 Metas / 04 Clientes
+// ============================================================
+
+
+// ---------------- 01 Receita ----------------
+
+Receita Líquida =
+SUMX (
+    fVendas,
+    fVendas[Quantidade] * fVendas[Preço Unitário] * ( 1 - fVendas[Desconto %] / 100 )
+)
+
+Quantidade Vendida =
+SUM ( fVendas[Quantidade] )
+
+Pedidos =
+DISTINCTCOUNT ( fVendas[ID Venda] )
+
+Ticket Médio =
+DIVIDE ( [Receita Líquida], [Pedidos] )
+
+Desconto Médio % =
+AVERAGE ( fVendas[Desconto %] )
+
+
+// ---------------- 02 Inteligência de tempo ----------------
+// Pré-requisito: dCalendario marcada como tabela de datas
+
+Receita YTD =
+TOTALYTD ( [Receita Líquida], dCalendario[Data] )
+
+Receita Ano Anterior =
+CALCULATE ( [Receita Líquida], SAMEPERIODLASTYEAR ( dCalendario[Data] ) )
+
+Receita YoY % =
+VAR Atual = [Receita Líquida]
+VAR Anterior = [Receita Ano Anterior]
+RETURN
+    DIVIDE ( Atual - Anterior, Anterior )
+
+Receita Média Móvel 3M =
+AVERAGEX (
+    DATESINPERIOD ( dCalendario[Data], MAX ( dCalendario[Data] ), -3, MONTH ),
+    CALCULATE ( [Receita Líquida] )
+)
+
+
+// ---------------- 03 Metas ----------------
+// fMetas está no grão mês x categoria; a relação com dCalendario
+// usa a coluna [Início do Mês] (ativa) e com dProdutos via Categoria.
+
+Meta Receita =
+SUM ( fMetas[Meta] )
+
+Atingimento Meta % =
+DIVIDE ( [Receita Líquida], [Meta Receita] )
+
+Farol Meta =
+SWITCH (
+    TRUE (),
+    ISBLANK ( [Meta Receita] ), BLANK (),
+    [Atingimento Meta %] >= 1, "🟢 Acima da meta",
+    [Atingimento Meta %] >= 0.9, "🟡 Próximo da meta",
+    "🔴 Abaixo da meta"
+)
+
+
+// ---------------- 04 Clientes ----------------
+
+Clientes Ativos =
+DISTINCTCOUNT ( fVendas[Cód. Cliente] )
+
+Receita por Cliente =
+DIVIDE ( [Receita Líquida], [Clientes Ativos] )
+
+// Ranking dinâmico que respeita os filtros da página
+Rank Cliente =
+RANKX (
+    ALLSELECTED ( dClientes[Cliente] ),
+    [Receita Líquida],
+    ,
+    DESC,
+    DENSE
+)
+
+// Concentração: % da receita dos 5 maiores clientes
+Receita Top 5 Clientes % =
+VAR Top5 =
+    SUMX (
+        TOPN ( 5, ALLSELECTED ( dClientes[Cliente] ), [Receita Líquida], DESC ),
+        [Receita Líquida]
+    )
+RETURN
+    DIVIDE ( Top5, CALCULATE ( [Receita Líquida], ALLSELECTED ( dClientes ) ) )
